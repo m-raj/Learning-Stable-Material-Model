@@ -25,6 +25,9 @@ def solve_for_stress(time, strain):
         stress[:, i+1] = strain[:,i+1] - internal_variable[:, i+1]
     return stress 
 
+import torch
+
+
     
 
 
