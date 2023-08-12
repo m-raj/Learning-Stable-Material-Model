@@ -1,7 +1,7 @@
 import numpy as np
 
-def generate_strain(T, nsp, N, n_samples):
-
+def generate_strain(T, nsp, N, n_samples, seed):
+    np.random.seed(seed)
     # Strain path sampling grid
     sp = np.linspace(0, T, nsp) # sampling points
 
@@ -21,9 +21,9 @@ def solve_for_stress(time, strain):
     internal_variable = np.zeros_like(strain)
     for i in range(stress.shape[1]-1):
         dt = time[i+1] - time[i]
-        internal_variable[:, i+1] = (internal_variable[:, i] + dt*strain[:,i])/(1+2*dt)
+        internal_variable[:, i+1] = (internal_variable[:, i] + dt*strain[:,i+1])/(1+2*dt)
         stress[:, i+1] = strain[:,i+1] - internal_variable[:, i+1]
-    return stress 
+    return stress, internal_variable
 
 import torch
 
