@@ -77,13 +77,13 @@ class WModel(torch.nn.Module):
                 self.dmodel.dxi[n].requires_grad = False
                 # self.dmodel.optimizer.param_groups[0]['lr'] = self.dmodel.initial_lr
                 # self.dmodel.xi[n+1] = (self.dmodel.xi[n] + self.dmodel.dt*e[n+1])/(1+2*self.dmodel.dt) 
-                # self.dmodel.xi[n+1] = self.dmodel.xi[n] + self.dmodel.dt*df  
-                xidot = (self.dmodel.xi[n+1]-self.dmodel.xi[n])/self.dmodel.dt
-                dfD = self.dmodel.driving_force(e[n], xidot)
-                dfw.append(dfW)
-                dfd.append(dfD)
-        kinetic_loss = self.kinetic_loss(torch.cat(dfw, axis=1), torch.cat(dfd, axis=1))
-        return torch.cat(shat, axis=1), kinetic_loss
+                self.dmodel.xi[n+1] = self.dmodel.xi[n] + self.dmodel.dt*dfW  
+                # xidot = (self.dmodel.xi[n+1]-self.dmodel.xi[n])/self.dmodel.dt
+                # dfD = self.dmodel.driving_force(e[n], xidot)
+                # dfw.append(dfW)
+                # dfd.append(dfD)
+        # kinetic_loss = self.kinetic_loss(torch.cat(dfw, axis=1), torch.cat(dfd, axis=1))
+        return torch.cat(shat, axis=1)#, kinetic_loss
             
             
     def rnn_cell_potential(self, en, xin):
