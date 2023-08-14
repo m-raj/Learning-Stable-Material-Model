@@ -45,10 +45,9 @@ e = torch.linspace(-1, 1, 50)
 xi = torch.linspace(-0.2, 0.2, 50)
 E, XI = torch.meshgrid(e, xi)
 
-W = 0.5*(E.reshape(-1, 1)-XI.reshape(-1, 1))**2 + 0.5*XI.reshape(-1, 1)**2
-W = W.reshape(50, 50)
+Wtrue = 0.5*(E-XI)**2 + 0.5*XI**2
 plt.figure(figsize=(6,5))
-plt.contourf(e, xi, W, cmap='jet', levels=25)
+plt.contourf(E, XI, Wtrue, cmap='jet', levels=25)
 plt.xlabel(r'$\varepsilon$')
 plt.ylabel(r'$\xi$')
 plt.title(r'$\mathcal{W}(\varepsilon, \xi)$')
