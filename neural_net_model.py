@@ -21,8 +21,6 @@ class DModel(torch.nn.Module):
         d = torch.autograd.grad(D, xidot, retain_graph=True, create_graph=True, grad_outputs=torch.ones_like(D))[0]
         return d
 
-
-
 class WModel(torch.nn.Module):
     def __init__(self, dmodel):
         super(WModel, self).__init__()
@@ -59,6 +57,8 @@ class WModel(torch.nn.Module):
     def compute_potential_error(self):
         w_pred = self.rnn_cell_potential(self.E, self.XI)
         w_truth = 0.5*torch.square(self.E - self.XI)**2 + 0.5*torch.square(self.XI)
+        const = self.rnn_cell_potential(torch.tensor([[0.0]]), torch.tensor([[0.0]]))
+        w_pred= w_pred- const
         error = torch.linalg.norm(w_pred-w_truth)/(torch.sqrt(torch.tensor(self.E.shape[0])))
         return error
 
@@ -106,3 +106,4 @@ class WModel(torch.nn.Module):
         s = torch.autograd.grad(w, en, retain_graph=True, create_graph=True, grad_outputs=torch.ones_like(w))[0]
         d = - torch.autograd.grad(w, xin, retain_graph=True, create_graph=True, grad_outputs=torch.ones_like(w))[0]
         return s, d
+

@@ -56,7 +56,10 @@ def comparison_plot(time, stress, shat, M, epoch, n_epochs, interactive, exp):
         plt.show()
 
 def initial_energy_potential_contour(wmodel, E, XI, interactive, exp):
-    W = wmodel.rnn_cell_potential(E.reshape(-1,1), XI.reshape(-1,1))
+    with torch.no_grad():
+        W = wmodel.rnn_cell_potential(E.reshape(-1,1), XI.reshape(-1,1))
+        const = wmodel.rnn_cell_potential(torch.tensor([[0.0]]), torch.tensor([[0.0]]))
+        W = W - const
     plt.figure(figsize=(5,4))
     plt.contourf(E.data, XI.data, W.reshape(50, 50).data, cmap='jet', levels=35)
     plt.xlabel(r'$\varepsilon$')
@@ -69,7 +72,10 @@ def initial_energy_potential_contour(wmodel, E, XI, interactive, exp):
         plt.show()
 
 def energy_potential_and_error_contour(wmodel, E, XI, strain, internal_variable, interactive, exp):
-    W = wmodel.rnn_cell_potential(E.reshape(-1,1), XI.reshape(-1,1))
+    with torch.no_grad():
+        W = wmodel.rnn_cell_potential(E.reshape(-1,1), XI.reshape(-1,1))
+        const = wmodel.rnn_cell_potential(torch.tensor([[0.0]]), torch.tensor([[0.0]]))
+        W = W - const
     Wtrue = 0.5*(E-XI)**2 + 0.5*XI**2
 
     plt.figure(figsize=(5,4))
