@@ -132,11 +132,11 @@ def internal_variable_comparison(time, strain, internal_variable, wmodel, M, N, 
     df = iv.grad.reshape(M, N).data
     iv = iv.reshape(M, N).data
 
-
+    c = ['b', 'g', 'r', 'c', 'm', 'y', 'k']
     plt.figure(figsize=(10,4))
     for i in range(0,M,5):
-        plt.plot(time, (e[i]-2*iv[i]), 'o-', markersize=5)
-        plt.plot(time, -df[i], 'o--', markersize=3)
+        plt.plot(time, (e[i]-2*iv[i]), 'o-', markersize=3 , c=c[i%7])
+        plt.plot(time, -df[i], 'o--', markersize=3, c=c[i%7])
     plt.legend([r'Truth($\varepsilon - 2\xi$)', r'-$\partial \mathcal{W}/\partial \xi$'])
     plt.ylabel(r'$\dot{\xi}$')
     plt.xlabel('time')
