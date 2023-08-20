@@ -41,10 +41,11 @@ def true_energy_potential(E, XI, strain, internal_variable, interactive, exp):
         plt.show()
 
 
-def comparison_plot(time, stress, shat, M, epoch, n_epochs, interactive, exp):
+def comparison_plot(time, stress, shat, M, epoch, n_epochs, interactive, exp, samples):
     plt.figure(figsize=(9,4))
     plt.title('Epoch : {0}/{1}'.format(epoch, n_epochs))
-    for i in range(M):
+    step = M//samples
+    for i in range(0, M, step):
         plt.plot(time, stress[i], 'o-', markersize=2, color='k',)
         plt.plot(time, shat[i], 'o-', markersize=2, color='r')
     plt.legend(['Truth', 'Prediction'], ncols=2)
@@ -122,7 +123,7 @@ def error_plots(loss, error_w, interactive, exp):
         plt.show()
 
 
-def internal_variable_comparison(time, strain, internal_variable, wmodel, M, N, interactive, exp):
+def internal_variable_comparison(time, strain, internal_variable, wmodel, M, N, interactive, exp, samples):
     e = strain.reshape(-1,1)
     iv = internal_variable.reshape(-1,1)
     iv.requires_grad = True
@@ -134,7 +135,8 @@ def internal_variable_comparison(time, strain, internal_variable, wmodel, M, N, 
 
     c = ['b', 'g', 'r', 'c', 'm', 'y', 'k']
     plt.figure(figsize=(10,4))
-    for i in range(0,M,5):
+    step = M//samples
+    for i in range(0,M,step):
         plt.plot(time, (e[i]-2*iv[i]), 'o-', markersize=3 , c=c[i%7])
         plt.plot(time, -df[i], 'o--', markersize=3, c=c[i%7])
     plt.legend([r'Truth($\varepsilon - 2\xi$)', r'-$\partial \mathcal{W}/\partial \xi$'])

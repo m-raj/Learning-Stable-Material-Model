@@ -8,10 +8,6 @@ class DModel(torch.nn.Module):
         self.dt = 1.0/(N-1)
 
         self.xi = [torch.zeros(M, 1, requires_grad=True) for i in range(N)]
-        self.dxi = [torch.zeros(M, 1, requires_grad=False) for i in range(N)]
-
-        self.optimizer = torch.optim.Adam(self.dxi, lr=0.1)
-        self.scheduler = torch.optim.lr_scheduler.ExponentialLR(self.optimizer, gamma=0.9)
 
     def forward(self, en, xidot):
         return torch.square(xidot)/2.0
@@ -74,7 +70,6 @@ class WModel(torch.nn.Module):
             shat.append(shatn)
             if n<N-1:
                 # The following code has to be moved to the DModel class. Check out multiple class inheritence. 
-                self.dmodel.dxi[n].requires_grad = False
                 # self.dmodel.optimizer.param_groups[0]['lr'] = self.dmodel.initial_lr
                 # self.dmodel.xi[n+1] = (self.dmodel.xi[n] + self.dmodel.dt*e[n+1])/(1+2*self.dmodel.dt) 
                 self.dmodel.xi[n+1] = self.dmodel.xi[n] + self.dmodel.dt*dfW  
