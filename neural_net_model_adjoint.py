@@ -21,8 +21,6 @@ class DModel(torch.nn.Module):
 class WModel(torch.nn.Module):
     def __init__(self, dmodel):
         super(WModel, self).__init__()
-        # self.theta = torch.nn.Parameter(torch.tensor(5.0).reshape(1,1))
-        # self.beta = torch.nn.Parameter(torch.tensor(1.1).reshape(1,1))
 
         factor = 3.0
         self.wx1 = torch.nn.Parameter(factor*torch.randn(2, 20))
@@ -81,7 +79,7 @@ class WModel(torch.nn.Module):
             if n<N-1:
                 with torch.no_grad():
                     self.dmodel.xi[n+1] = self.dmodel.xi[n] + self.dmodel.dt*dfW
-        return torch.cat(shat, axis=1)#, kinetic_loss
+        return torch.cat(shat, axis=1)
     
     def solve_adjoint_problem(self, shat, stress):
         self.lam = torch.zeros_like(stress)
@@ -89,7 +87,6 @@ class WModel(torch.nn.Module):
         for i in range(N-1):
             n = N-i-2
             self.lam[:,[n]] = (self.lam[:,[n+1]] - 2*self.dmodel.dt*(shat[:,[n]]-stress[:,[n]])*self.w_epsxi[n])/(1.0 + self.dmodel.dt*self.w_xixi[n])
-            # print(self.lam[:,[n]].shape, shat[:,[n]].shape, stress[:,[n]].shape, self.w_epsxi[n].shape,self.w_xixi[n].shape)
             
 
     def initialize_partial_gradients(self):
@@ -134,7 +131,7 @@ class WModel(torch.nn.Module):
         w3 = torch.log(1 + torch.exp(self.wz3))
         z3 = torch.matmul(z2, w3) + torch.matmul(x, self.wx3) + self.b3
         w = torch.square(torch.log(1.0 + torch.exp(z3)))/100
-        # w = self.theta*0.5*(en -xin)**2 + torch.exp(self.beta)*0.5*xin**2
+
         return w
     
     def rnn_cell_stress_df(self, en, xin, n):
@@ -146,13 +143,12 @@ class WModel(torch.nn.Module):
         for i, param in enumerate(self.parameters()):
             grad_outputs= grad_outputs = torch.permute(F.one_hot(torch.arange(s.shape[0]).view(s.shape)), (-1, 0, 1))
             self.w_partial_epstheta[i][n] = torch.autograd.grad(s, param, retain_graph=True, create_graph=False, grad_outputs=grad_outputs, allow_unused=True, is_grads_batched=True)[0]
-            # print('epstheta', self.w_partial_epstheta[i][n].shape)
+        
             if self.w_partial_epstheta[i][n] is None:
                 self.w_partial_epstheta[i][n] = torch.zeros_like(param)
 
             grad_outputs= grad_outputs = torch.permute(F.one_hot(torch.arange(d.shape[0]).view(d.shape)), (-1, 0, 1))
             self.w_partial_xitheta[i][n] = torch.autograd.grad(d, param, retain_graph=True, create_graph=False, grad_outputs=grad_outputs, is_grads_batched=True)[0]
-            # print('xitheta', self.w_partial_xitheta[i][n].shape)
     
         self.w_xixi.append(torch.autograd.grad(d, xin, retain_graph=True, create_graph=False, grad_outputs=torch.ones_like(d))[0])
         self.w_epsxi.append(torch.autograd.grad(d, en, retain_graph=True, create_graph=False, grad_outputs=torch.ones_like(d))[0])
