@@ -221,3 +221,27 @@ class WModel(torch.nn.Module):
         if just_df:
             return -d
         return s, -d
+
+
+class DModel(torch.nn.Module):
+    def __init__(self, M, N, K=10, initial_lr=0.5, dt=0.4):
+        super(DModel, self).__init__()
+        self.K = K
+        self.initial_lr = initial_lr
+        self.dt = 1.0 / (N - 1)
+
+        self.xi = [torch.zeros(M, 1, requires_grad=True) for i in range(N)]
+
+    def forward(self, en, xidot):
+        return torch.square(xidot) / 2.0
+
+    def driving_force(self, en, xidot):
+        D = self(en, xidot)
+        d = torch.autograd.grad(
+            D,
+            xidot,
+            retain_graph=True,
+            create_graph=True,
+            grad_outputs=torch.ones_like(D),
+        )[0]
+        return d
