@@ -5,3 +5,4 @@
 *.gif
 *.pyc
 __pycache__/*
+.vscode/*
