@@ -2,6 +2,7 @@ import torch
 import torch.nn.functional as F
 
 
+# Learning both D and W. W is arbitrarily parameterized but D has single parameter.
 class DModel(torch.nn.Module):
     def __init__(self, M, N):
         super(DModel, self).__init__()
