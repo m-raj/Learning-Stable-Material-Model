@@ -167,3 +167,16 @@ def driving_force_comparison(
     plt.savefig(exp + "_" + "internal_variable_comparison.png")
     if interactive:
         plt.show()
+
+
+def plot_kinetic_potential(dmodel, lims=(-2, 2), interactive=False, exp=None):
+    xidot = torch.linspace(lims[0], lims[1], 100)
+    d = dmodel(xidot.reshape(-1, 1))
+    plt.figure(figsize=(4, 4))
+    plt.plot(xidot.data.flatten(), d.data.flatten())
+    plt.xlabel(r"$\dot{\xi}$")
+    plt.ylabel(r"$D$")
+    plt.tight_layout()
+    plt.savefig(exp + "_" + "initial_kinetic_potential.png")
+    if interactive:
+        plt.show()
