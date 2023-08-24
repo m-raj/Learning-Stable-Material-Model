@@ -1,31 +1,14 @@
 import torch
 import torch.nn.functional as F
-
-
-# Learning both D and W. W is arbitrarily parameterized but D has single parameter.
-class DModel(torch.nn.Module):
-    def __init__(self, M, N):
-        super(DModel, self).__init__()
-        self.dt = 1.0 / (N - 1)
-        self.alpha = torch.nn.Parameter(torch.tensor(1.5, requires_grad=True))
-        self.xi = [torch.zeros(M, 1, requires_grad=True) for i in range(N)]
-
-    def forward(self, xidot):
-        return self.alpha * torch.square(xidot) / 2.0
-
-    def adjoint_backprop(self, lam):
-        xi = torch.cat(self.xi, axis=-1)
-        xidot = torch.diff(xi, dim=-1, prepend=torch.zeros(M, 1)) / self.dt
-        grad = torch.sum(xidot * lam) * self.dt
-        self.alpha.grad = grad
+import tqdm
 
 
 class WModel(torch.nn.Module):
-    def __init__(self, N):
+    def __init__(self, N, tol, lr_factor):
         super(WModel, self).__init__()
-        self.tol = 1e-11
+        self.tol = tol
         self.dt = 1.0 / (N - 1)
-        self.lr = self.dt * 50.0
+        self.lr = self.dt * lr_factor
 
         factor = 3.0
         self.wx1 = torch.nn.Parameter(factor * torch.randn(2, 20))
@@ -72,9 +55,11 @@ class WModel(torch.nn.Module):
         with torch.no_grad():
             self.error_w.append(self.compute_potential_error().detach().numpy())
 
-        for n in range(N):
+        for n in tqdm.tqdm(range(N)):
             shatn, dfW = self.rnn_cell_stress_df(e[n], dmodel.xi[n], n)
             shat.append(shatn)
+            if n == 0:
+                _ = dmodel.driving_force(torch.zeros_like(dmodel.xi[0]), n)
             if n < N - 1:
                 if forward:
                     with torch.no_grad():
@@ -82,36 +67,74 @@ class WModel(torch.nn.Module):
                         dmodel.xi[n + 1] = dmodel.xi[n] + self.dt * dfW
 
                 else:
-                    # Backward Euler
-                    guess = dmodel.xi[n].detach()
+                    # # Backward Euler
+                    # guess = dmodel.xi[n].detach()
+                    # mean_grad = 1.0
+                    # while mean_grad>self.tol:
+                    #     dfguess = self.rnn_cell_stress_df(e[n+1], guess, n, just_df=True)
+                    #     with torch.no_grad():
+                    #         grad = (guess - dmodel.xi[n]) - dmodel.dt*dfguess/dmodel.alpha
+                    #         guess = (guess - self.lr*grad).detach()
+                    #         mean_grad = abs(grad).mean()
+                    # dmodel.xi[n+1] = guess
+
+                    # Backward Euler in general setting
+                    if n == 0:
+                        guess_xi_dot = torch.zeros_like(dmodel.xi[n])
+                    else:
+                        guess_xi_dot = (
+                            dmodel.xi[n] - dmodel.xi[n - 1]
+                        ).detach() / dmodel.dt
+                    guess = (dmodel.xi[n].detach() + dmodel.dt * guess_xi_dot).detach()
                     mean_grad = 1.0
+                    self.grads = []
                     while mean_grad > self.tol:
-                        dfguess = self.rnn_cell_stress_df(
+                        dfWguess = self.rnn_cell_stress_df(
                             e[n + 1], guess, n, just_df=True
                         )
-                        with torch.no_grad():
-                            grad = (
-                                guess - dmodel.xi[n]
-                            ) - dmodel.dt * dfguess / dmodel.alpha
-                            guess = (guess - self.lr * grad).detach()
-                            mean_grad = abs(grad).mean()
+                        dfDguess = dmodel.driving_force(
+                            guess_xi_dot.detach(), n, just_df=True
+                        )
+                        grad = dfDguess - dfWguess
+                        guess = (guess - self.lr * grad).detach()
+                        guess_xi_dot = (guess - dmodel.xi[n]) / dmodel.dt
+                        mean_grad = abs(grad).mean()
+                        self.grads.append(mean_grad)
+                        # print(mean_grad)
                     dmodel.xi[n + 1] = guess
-                # break
+                    _ = dmodel.driving_force(guess_xi_dot.detach(), n + 1)
+
+        M = e[0].shape[0]
+        dmodel.D_partial_xidot2dt = (
+            torch.diff(dmodel.D_partial_xidot2, dim=-1, prepend=torch.zeros(M, 1))
+            / self.dt
+        )
 
         return torch.cat(shat, axis=1)
 
     def solve_adjoint_problem(self, shat, stress, dmodel):
         self.lam = torch.zeros_like(stress)
         N = stress.shape[1]
+        # for i in range(N - 1):
+        #     n = N - i - 2
+        #     self.lam[:, [n]] = (
+        #         self.lam[:, [n + 1]]*dmodel.alpha
+        #         - 2 * dmodel.dt * (shat[:, [n]] - stress[:, [n]]) * self.w_partial_epsxi[n]
+        #     ) / (dmodel.alpha + dmodel.dt * self.w_partial_xixi[n])
+
         for i in range(N - 1):
             n = N - i - 2
             self.lam[:, [n]] = (
-                self.lam[:, [n + 1]] * dmodel.alpha
+                self.lam[:, [n + 1]] * dmodel.D_partial_xidot2[:, [n]]
                 - 2
                 * dmodel.dt
                 * (shat[:, [n]] - stress[:, [n]])
                 * self.w_partial_epsxi[n]
-            ) / (dmodel.alpha + dmodel.dt * self.w_partial_xixi[n])
+            ) / (
+                dmodel.D_partial_xidot2[:, [n]]
+                + dmodel.dt
+                * (self.w_partial_xixi[n] - dmodel.D_partial_xidot2dt[:, [n + 1]])
+            )
 
     def initialize_partial_gradients(self):
         self.w_partial_epsxi = {}
@@ -141,10 +164,13 @@ class WModel(torch.nn.Module):
                 w_partial_xitheta = torch.permute(w_partial_xitheta, (1, 2, 0, -1))
 
             grad = (
-                torch.sum(
-                    2 * (shat - stress) * w_partial_epstheta
-                    + self.lam * w_partial_xitheta,
-                    axis=[-2, -1],
+                torch.mean(
+                    torch.sum(
+                        2 * (shat - stress) * w_partial_epstheta
+                        + self.lam * w_partial_xitheta,
+                        axis=[-1],
+                    ),
+                    axis=[-1],
                 )
                 * self.dt
             )
@@ -167,7 +193,6 @@ class WModel(torch.nn.Module):
         return w
 
     def rnn_cell_stress_df(self, en, xin, n, just_df=False):
-        # print(xin.requires_grad)
         xin.requires_grad = True
         w = self.rnn_cell_potential(en, xin)
         d = torch.autograd.grad(
@@ -208,6 +233,7 @@ class WModel(torch.nn.Module):
                 grad_outputs = grad_outputs = torch.permute(
                     F.one_hot(torch.arange(d.shape[0]).view(d.shape)), (-1, 0, 1)
                 )
+
                 self.w_partial_xitheta[i][n] = torch.autograd.grad(
                     d,
                     param,
@@ -217,9 +243,6 @@ class WModel(torch.nn.Module):
                     is_grads_batched=True,
                     allow_unused=True,
                 )[0]
-
-                # if self.w_partial_epsxi[i][n] is None:
-                #     self.w_partial_epsxi[i][n] = torch.zeros_like(param)
 
             self.w_partial_xixi[n] = torch.autograd.grad(
                 d,
@@ -239,3 +262,126 @@ class WModel(torch.nn.Module):
         if just_df:
             return -d
         return s, -d
+
+
+class DModel(torch.nn.Module):
+    def __init__(self, M, N, nodes=2, factor=3.0, dfactor=4.0):
+        super(DModel, self).__init__()
+        self.dt = 1.0 / (N - 1)
+        self.dfactor = dfactor
+
+        # self.dx1 = torch.nn.Parameter(factor * torch.randn(1, nodes))
+        # self.b1 = torch.nn.Parameter(factor * torch.randn(nodes))
+
+        # self.dx2 = torch.nn.Parameter(factor * torch.randn(1, nodes))
+        # self.dz2 = torch.nn.Parameter(factor * torch.randn(nodes, nodes))
+        # self.b2 = torch.nn.Parameter(factor * torch.randn(2))
+
+        # self.dx3 = torch.nn.Parameter(factor * torch.randn(1, 1))
+        # self.dz3 = torch.nn.Parameter(factor * torch.randn(nodes, 1))
+        # self.b3 = torch.nn.Parameter(factor * torch.randn(1))
+
+        self.alpha1 = torch.nn.Parameter(torch.tensor(1.5, requires_grad=True))
+        # self.alpha2 = torch.nn.Parameter(torch.tensor([[1.5]], requires_grad=True))
+        # self.alpha3 = torch.nn.Parameter(torch.tensor([[1.5]], requires_grad=True))
+        # self.alpha4 = torch.nn.Parameter(torch.tensor(1.5, requires_grad=True))
+
+        self.xi = [torch.zeros(M, 1, requires_grad=True) for i in range(N)]
+        self.initialize_partial_gradients(M, N)
+
+    def forward(self, xidot):
+        # z1 = torch.matmul(xidot, self.dx1) + self.b1
+        # z1 = torch.square(torch.log(1.0 + torch.exp(z1))) / self.dfactor
+
+        # D2 = torch.log(1 + torch.exp(self.dz2))
+        # z2 = torch.matmul(z1, D2) + torch.matmul(xidot, self.dx2) + self.b2
+        # z2 = torch.square(torch.log(1.0 + torch.exp(z2))) / self.dfactor
+
+        # D3 = torch.log(1 + torch.exp(self.dz3))
+        # z3 = torch.matmul(z2, D3) + torch.matmul(xidot, self.dx3) + self.b3
+        # return torch.square(torch.log(1.0 + torch.exp(z3))) / self.dfactor
+
+        return (
+            self.alpha1 * torch.square(xidot) / 2  # + self.alpha2 * xidot
+        )  # + self.alpha3
+
+    def initialize_partial_gradients(self, M, N):
+        self.D_partial_xidot2 = torch.zeros(M, N)
+        self.D_partial_xidottheta = []
+        for param in self.parameters():
+            self.D_partial_xidottheta.append({})
+
+    def driving_force(self, xidot, n, just_df=False):
+        xidot.requires_grad = True
+        # self.alpha.requires_grad = True
+        D = self(xidot)
+        d = torch.autograd.grad(
+            D,
+            xidot,
+            retain_graph=True,
+            create_graph=True,
+            grad_outputs=torch.ones_like(D),
+        )[0]
+
+        if just_df:
+            return d
+
+        self.D_partial_xidot2[:, [n]] = torch.autograd.grad(
+            d,
+            xidot,
+            retain_graph=True,
+            create_graph=False,
+            grad_outputs=torch.ones_like(d),
+        )[0]
+
+        for i, param in enumerate(self.parameters()):
+            grad_outputs = grad_outputs = torch.permute(
+                F.one_hot(torch.arange(d.shape[0]).view(d.shape)), (-1, 0, 1)
+            )
+
+            self.D_partial_xidottheta[i][n] = torch.autograd.grad(
+                d,
+                param,
+                retain_graph=True,
+                create_graph=False,
+                grad_outputs=grad_outputs,
+                allow_unused=True,
+                is_grads_batched=True,
+            )[0]
+
+            if self.D_partial_xidottheta[i][n] is None:
+                self.D_partial_xidottheta[i][n] = torch.zeros_like(param)
+
+        return d
+
+    def adjoint_backprop(self, lam):
+        # xi = torch.cat(self.xi, axis=-1)
+
+        # xidot = torch.diff(xi, dim=-1, prepend=torch.zeros(M, 1))/self.dt
+        # grad = torch.sum(self.D_partial_xidottheta*lam)*self.dt
+        # print(grad)
+        for i, param in enumerate(self.parameters()):
+            D_partial_xidottheta = torch.stack(
+                list(self.D_partial_xidottheta[i].values()), axis=-1
+            )
+            # print(i,D_partial_xidottheta.shape, param.shape, lam.shape)
+            dim_diff = D_partial_xidottheta.dim() - lam.dim()
+            if dim_diff == 1:
+                D_partial_xidottheta = torch.permute(D_partial_xidottheta, (1, 0, -1))
+            elif dim_diff == 2:
+                D_partial_xidottheta = torch.permute(
+                    D_partial_xidottheta, (1, 2, 0, -1)
+                )
+
+            grad = (
+                torch.mean(
+                    torch.sum(
+                        D_partial_xidottheta * lam,
+                        axis=[-1],
+                    ),
+                    axis=[-1],
+                )
+                * self.dt
+            )
+            # print(grad.shape)
+            param.grad = grad
