@@ -82,14 +82,16 @@ class WModel(torch.nn.Module):
                     # Backward Euler in general setting
                     self.grads = []
                     error = 1.0
-                    if n == 0:
-                        guess_xi_dot = torch.zeros_like(dmodel.xi[n])
-                    else:
-                        guess_xi_dot = (
-                            dmodel.xi[n] - dmodel.xi[n - 1]
-                        ).detach() / dmodel.dt
-                    guess = (dmodel.xi[n].detach() + dmodel.dt * guess_xi_dot).detach()
 
+                    # Initial guess for time step in kinetic equation
+                    with torch.no_grad():
+                        if n == 0:
+                            guess_xi_dot = torch.zeros_like(dmodel.xi[n])
+                        else:
+                            guess_xi_dot = (dmodel.xi[n] - dmodel.xi[n - 1]) / dmodel.dt
+                        guess = (dmodel.xi[n] + dmodel.dt * guess_xi_dot).detach()
+
+                    # Different methods of sloving the kinetic equation
                     if self.method == "sgd":
                         guess.requires_grad = True
                         temp_optimizer = torch.optim.SGD([guess], lr=self.lr)
@@ -100,47 +102,44 @@ class WModel(torch.nn.Module):
                                 + dmodel.dt * dmodel((guess - dmodel.xi[n]) / dmodel.dt)
                             ).sum()
                             guess.grad = torch.autograd.grad(objective, guess)[0]
-                            error = torch.abs(guess.grad).max()
                             temp_optimizer.step()
-                            temp_optimizer.zero_grad()
                             self.grads.append(error)
-
-                    elif self.method == "lbfgs":
-                        guess.requires_grad = True
-                        temp_optimizer = torch.optim.LBFGS(
-                            [guess],
-                            lr=self.lr,
-                            max_iter=20,
-                            tolerance_grad=1.0e-10,
-                            tolerance_change=1.0e-10,
-                        )
-                        while error > self.tol:
-
-                            def closure():
-                                temp_optimizer.zero_grad()
-                                objective = (
-                                    self.rnn_cell_potential(e[n + 1], guess)
-                                    + dmodel.dt
-                                    * dmodel((guess - dmodel.xi[n]) / dmodel.dt)
-                                ).sum()
-                                guess.grad = torch.autograd.grad(objective, guess)[0]
-                                return objective
-
-                            temp_optimizer.step(closure)
                             error = torch.abs(guess.grad).max()
-                            self.grads.append(error)
+                            temp_optimizer.zero_grad()
+
+                    elif self.method == "newton":
+                        while error > self.tol:
+                            guess.requires_grad = True
+                            objective = self.rnn_cell_potential(
+                                e[n + 1], guess
+                            ) + dmodel.dt * dmodel((guess - dmodel.xi[n]) / dmodel.dt)
+                            grad = torch.autograd.grad(
+                                objective,
+                                guess,
+                                retain_graph=True,
+                                create_graph=True,
+                                grad_outputs=torch.ones_like(objective),
+                            )[0]
+                            double_grad = torch.autograd.grad(
+                                grad, guess, grad_outputs=torch.ones_like(grad)
+                            )[0]
+                            guess = (guess - grad / double_grad).detach()
+                            error = torch.abs(grad).max()
 
                     elif self.method == "manual":
                         while error > self.tol:
-                            dfWguess = self.rnn_cell_stress_df(
-                                e[n + 1], guess, n, just_df=True
-                            )
-                            dfDguess = dmodel.driving_force(
-                                guess_xi_dot.detach(), n, just_df=True
-                            )
-                            grad = dfDguess - dfWguess
+                            guess.requires_grad = True
+                            objective = self.rnn_cell_potential(
+                                e[n + 1], guess
+                            ) + dmodel.dt * dmodel((guess - dmodel.xi[n]) / dmodel.dt)
+                            grad = torch.autograd.grad(
+                                objective,
+                                guess,
+                                retain_graph=False,
+                                create_graph=False,
+                                grad_outputs=torch.ones_like(objective),
+                            )[0]
                             guess = (guess - self.lr * grad).detach()
-                            guess_xi_dot = (guess - dmodel.xi[n]) / dmodel.dt
                             error = torch.abs(grad).max()
                             self.grads.append(error)
                     dmodel.xi[n + 1] = guess

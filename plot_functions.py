@@ -152,12 +152,13 @@ def driving_force_comparison(
     df = iv.grad.reshape(M, N).data
     iv = iv.reshape(M, N).data
 
-    c = ["b", "g", "r", "c", "m", "y", "k"]
+    c = ["b", "g", "r", "c", "m", "y"]
     plt.figure(figsize=(10, 4))
     step = M // samples
     for i in range(0, M, step):
         plt.plot(time, (e[i] - 2 * iv[i]), "o-", markersize=3, c=c[i % 7])
         plt.plot(time, -df[i], "o--", markersize=3, c=c[i % 7])
+    plt.plot([0, 1], [0, 0], "k-", linewidth=1)
     plt.legend(
         [r"Truth($\varepsilon - 2\xi$)", r"-$\partial \mathcal{W}/\partial \xi$"]
     )
