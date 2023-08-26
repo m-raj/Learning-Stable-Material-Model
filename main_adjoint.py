@@ -6,10 +6,11 @@ import data_generation as dg
 import plot_functions as pf
 from neural_net_model_adjoint import DModel, WModel
 
+torch.set_num_threads(100)
 torch.set_default_dtype(torch.float64)
 
 exp = "12"
-interactive = True
+interactive = False
 
 # File to write progress
 T = 1  # Final time
@@ -65,7 +66,7 @@ stress_loss = torch.nn.MSELoss()
 loss = []
 
 
-n_epochs = 2
+n_epochs = 20
 for epoch in range(n_epochs):
     shat = wmodel(strain, dmodel, False)
     wmodel.solve_adjoint_problem(shat, stress, dmodel)

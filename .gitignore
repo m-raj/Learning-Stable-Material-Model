@@ -8,3 +8,6 @@ __pycache__/*
 .vscode/*
 *.json
 *.ipynb_checkpoints/*
+*.sh
+*.out
+*.log
