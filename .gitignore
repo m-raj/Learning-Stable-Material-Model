@@ -6,3 +6,5 @@
 *.pyc
 __pycache__/*
 .vscode/*
+*.json
+*.ipynb_checkpoints/*
