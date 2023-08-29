@@ -11,3 +11,4 @@ __pycache__/*
 *.sh
 *.out
 *.log
+test.ipynb

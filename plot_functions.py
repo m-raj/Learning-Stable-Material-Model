@@ -27,7 +27,7 @@ def sample_data(time, strain, stress, internal_variable, M, interactive, exp):
 def true_energy_potential(E, XI, strain, internal_variable, interactive, exp):
     Wtrue = 0.5 * (E - XI) ** 2 + 0.5 * XI**2
     plt.figure(figsize=(6, 5))
-    plt.contourf(E, XI, Wtrue, cmap="jet", levels=25)
+    plt.contourf(E, XI, Wtrue, cmap="RdGy", levels=25)
     plt.xlabel(r"$\varepsilon$")
     plt.ylabel(r"$\xi$")
     plt.title(r"$\mathcal{W}(\varepsilon, \xi)$")
@@ -36,6 +36,9 @@ def true_energy_potential(E, XI, strain, internal_variable, interactive, exp):
     plt.plot(
         strain.T, internal_variable.data.T, "o", markersize=1, color="w", alpha=0.2
     )
+    k = XI.max()
+    inclination = np.tan(np.arctan(2.0) / 2)
+    plt.plot([-k, k], [-inclination * k, inclination * k], "w--", linewidth=2)
     plt.plot([0], [0], "ro", markersize=5)
     plt.tight_layout()
     plt.savefig(exp + "_" + "true_potential.png")
@@ -65,13 +68,15 @@ def comparison_plot(time, stress, shat, M, epoch, n_epochs, interactive, exp, sa
         plt.show()
 
 
-def initial_energy_potential_contour(wmodel, E, XI, interactive, exp):
+def initial_energy_potential_contour(wmodel, E, XI, interactive, exp, inclination):
     with torch.no_grad():
         W = wmodel.rnn_cell_potential(E.reshape(-1, 1), XI.reshape(-1, 1))
         const = wmodel.rnn_cell_potential(torch.tensor([[0.0]]), torch.tensor([[0.0]]))
         W = W - const
+    k = XI.max().data
     plt.figure(figsize=(5, 4))
-    plt.contourf(E.data, XI.data, W.reshape(50, 50).data, cmap="jet", levels=35)
+    plt.plot([-k, k], [-inclination * k, inclination * k], "w--", linewidth=2)
+    plt.contourf(E.data, XI.data, W.reshape(50, 50).data, cmap="RdGy", levels=35)
     plt.xlabel(r"$\varepsilon$")
     plt.ylabel(r"$\xi$")
     plt.colorbar()
@@ -83,7 +88,7 @@ def initial_energy_potential_contour(wmodel, E, XI, interactive, exp):
 
 
 def energy_potential_and_error_contour(
-    wmodel, E, XI, strain, internal_variable, interactive, exp
+    wmodel, E, XI, strain, internal_variable, interactive, exp, inc1, inc2
 ):
     with torch.no_grad():
         W = wmodel.rnn_cell_potential(E.reshape(-1, 1), XI.reshape(-1, 1))
@@ -93,10 +98,14 @@ def energy_potential_and_error_contour(
 
     plt.figure(figsize=(5, 4))
     plt.title(r"$\mathcal{W}^{NNC}(\varepsilon, \xi)$")
-    plt.contourf(E.data, XI.data, W.reshape(50, 50).data, cmap="jet", levels=25)
+    plt.contourf(E.data, XI.data, W.reshape(50, 50).data, cmap="RdGy", levels=25)
     plt.xlabel(r"$\varepsilon$")
     plt.ylabel(r"$\xi$")
     plt.colorbar()
+
+    k = XI.max().data
+    plt.plot([-k, k], [-inc1 * k, inc1 * k], "k--", linewidth=2, label="Truth")
+    plt.plot([-k, k], [inc1 * k, -inc1 * k], "b--", linewidth=2, label="Expected")
 
     plt.plot(strain.T, internal_variable.T, "o", markersize=1, color="w", alpha=0.2)
     plt.plot([0], [0], "ro", markersize=5)
@@ -109,7 +118,9 @@ def energy_potential_and_error_contour(
         plt.show()
 
     plt.figure(figsize=(6, 5))
-    plt.contourf(E.data, XI.data, W.data.reshape(50, 50) - Wtrue, cmap="jet", levels=50)
+    plt.contourf(
+        E.data, XI.data, W.data.reshape(50, 50) - Wtrue, cmap="RdGy", levels=50
+    )
     plt.colorbar()
     plt.title(r"$\mathcal{W}-\mathcal{W}^{NNC}$")
 
@@ -142,49 +153,51 @@ def error_plots(loss, error_w, interactive, exp):
 
 def driving_force_comparison(
     time,
-    strain,
-    internal_variable,
-    wmodel,
+    df_true,
+    dfw,
+    dfd,
     M,
-    N,
     interactive,
     exp,
     samples,
     postprocess=False,
+    xidot2=None,
+    xidot3=None,
 ):
-    internal_variable.requires_grad = True
-    internal_variable.grad = None
-    w = wmodel.rnn_cell_potential(
-        strain.reshape(-1, 1), internal_variable.reshape(-1, 1)
-    )
-    df = (
-        (torch.autograd.grad(w, internal_variable, grad_outputs=torch.ones_like(w))[0])
-        .detach()
-        .numpy()
-        .reshape(M, N)
-    )
-
-    df_true = (strain - 2 * internal_variable).detach().numpy()
     c = ["b", "g", "r", "c", "m", "y"]
     step = M // samples
     for i in range(0, M, step):
         plt.figure(figsize=(10, 4))
-        plt.plot(time, df_true[i], "o-", markersize=3, c=c[i % 6])
+        plt.plot(time, df_true[i], "o-", markersize=3, c="r")
         if postprocess:
             plt.plot(
                 time,
-                (-df[i] + df[i, 0])
-                / (-df[i, 1] + df[i, 0])
+                (dfw[i] - dfw[i, 0])
+                / (dfw[i, 1] - dfw[i, 0])
                 * (df_true[i, 1] - df_true[i, 0]),
                 "o--",
                 markersize=3,
-                c=c[i % 6],
+                c="g",
+            )
+            plt.plot(
+                time[1:],
+                (dfd[i] - dfd[i, 0])
+                / (dfd[i, 1] - dfd[i, 0])
+                * (df_true[i, 1] - df_true[i, 0]),
+                "o--",
+                markersize=3,
+                c="b",
             )
         else:
-            plt.plot(time, -df[i], "o--", markersize=3, c=c[i % 6])
+            plt.plot(time, dfw[i], "o--", markersize=3, c="g")
+            plt.plot(time[1:], dfd[i], "o--", markersize=3, c="b")
         plt.plot([0, 1], [0, 0], "k-", linewidth=1)
         plt.legend(
-            [r"Truth($\varepsilon - 2\xi$)", r"-$\partial \mathcal{W}/\partial \xi$"]
+            [
+                r"Truth($\varepsilon - 2\xi$)",
+                r"-$\partial \mathcal{W}^{NNC}/\partial \xi$",
+                r"$\partial \mathcal{D}^{NNC}/\partial \xi$",
+            ]
         )
         plt.ylabel(r"$\dot{\xi}$")
         plt.xlabel("time")
@@ -202,9 +215,11 @@ def plot_kinetic_potential(
     xidot = torch.linspace(lims[0], lims[1], 100)
     d = dmodel(xidot.reshape(-1, 1))
     plt.figure(figsize=(4, 4))
-    plt.plot(xidot.data.flatten(), d.data.flatten())
+    plt.plot(xidot.data.flatten(), d.data.flatten(), label="ML Model")
+    plt.plot(xidot.data.flatten(), xidot.data.flatten() ** 2 / 2.0, label="Truth")
     plt.xlabel(r"$\dot{\xi}$")
     plt.ylabel(r"$D$")
+    plt.legend()
     plt.tight_layout()
     plt.savefig(exp + "_initial_" + str(int(initial)) + "initial_kinetic_potential.png")
     if interactive:

@@ -313,19 +313,19 @@ class DModel(torch.nn.Module):
         self.dt = 1.0 / (N - 1)
         self.dfactor = dfactor
 
-        self.dx1 = torch.nn.Parameter(factor * torch.randn(1, nodes))
-        self.b1 = torch.nn.Parameter(factor * torch.randn(nodes))
+        # self.dx1 = torch.nn.Parameter(factor * torch.randn(1, nodes))
+        # self.b1 = torch.nn.Parameter(factor * torch.randn(nodes))
 
-        self.dx2 = torch.nn.Parameter(factor * torch.randn(1, nodes))
-        self.dz2 = torch.nn.Parameter(factor * torch.randn(nodes, nodes))
-        self.b2 = torch.nn.Parameter(factor * torch.randn(nodes))
+        # self.dx2 = torch.nn.Parameter(factor * torch.randn(1, nodes))
+        # self.dz2 = torch.nn.Parameter(factor * torch.randn(nodes, nodes))
+        # self.b2 = torch.nn.Parameter(factor * torch.randn(nodes))
 
-        self.dx3 = torch.nn.Parameter(factor * torch.randn(1, 1))
-        self.dz3 = torch.nn.Parameter(factor * torch.randn(nodes, 1))
-        self.b3 = torch.nn.Parameter(factor * torch.randn(1))
+        # self.dx3 = torch.nn.Parameter(factor * torch.randn(1, 1))
+        # self.dz3 = torch.nn.Parameter(factor * torch.randn(nodes, 1))
+        # self.b3 = torch.nn.Parameter(factor * torch.randn(1))
 
-        # self.alpha1 = torch.nn.Parameter(torch.tensor(2.0, requires_grad=True))
-        # self.alpha2 = torch.nn.Parameter(torch.tensor(1.5, requires_grad=True))
+        self.alpha1 = torch.nn.Parameter(torch.tensor(2.0, requires_grad=True))
+        self.alpha2 = torch.nn.Parameter(torch.tensor(0.5, requires_grad=True))
         # self.alpha3 = torch.nn.Parameter(torch.tensor([[1.5]], requires_grad=True))
         # self.alpha4 = torch.nn.Parameter(torch.tensor(1.5, requires_grad=True))
 
@@ -333,19 +333,19 @@ class DModel(torch.nn.Module):
         self.initialize_partial_gradients(M, N)
 
     def forward(self, xidot):
-        z1 = torch.matmul(xidot, self.dx1) + self.b1
-        z1 = torch.square(torch.log(1.0 + torch.exp(z1))) / self.dfactor
+        # z1 = torch.matmul(xidot, self.dx1) + self.b1
+        # z1 = torch.square(torch.log(1.0 + torch.exp(z1))) / self.dfactor
 
-        D2 = torch.log(1 + torch.exp(self.dz2))
-        z2 = torch.matmul(z1, D2) + torch.matmul(xidot, self.dx2) + self.b2
-        z2 = torch.square(torch.log(1.0 + torch.exp(z2))) / self.dfactor
+        # D2 = torch.log(1 + torch.exp(self.dz2))
+        # z2 = torch.matmul(z1, D2) + torch.matmul(xidot, self.dx2) + self.b2
+        # z2 = torch.square(torch.log(1.0 + torch.exp(z2))) / self.dfactor
 
-        D3 = torch.log(1 + torch.exp(self.dz3))
-        z3 = torch.matmul(z2, D3) + torch.matmul(xidot, self.dx3) + self.b3
-        return torch.square(torch.log(1.0 + torch.exp(z3))) / self.dfactor
-
+        # D3 = torch.log(1 + torch.exp(self.dz3))
+        # z3 = torch.matmul(z2, D3) + torch.matmul(xidot, self.dx3) + self.b3
+        # return torch.square(torch.log(1.0 + torch.exp(z3))) / self.dfactor
+        # print(xidot, self.alpha1)
         return (
-            self.alpha1 * torch.square(xidot) / 2.0  # + self.alpha2 * xidot
+            self.alpha1 * torch.square(xidot) / 2.0 + self.alpha2 * xidot
         )  # + self.alpha3
 
     def initialize_partial_gradients(self, M, N):

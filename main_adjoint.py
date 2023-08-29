@@ -6,17 +6,17 @@ import data_generation as dg
 import plot_functions as pf
 from neural_net_model_adjoint import DModel, WModel
 
-torch.set_num_threads(100)
+torch.set_num_threads(40)
 torch.set_default_dtype(torch.float64)
 
-exp = "12"
+exp = "13"
 interactive = False
 
 # File to write progress
 T = 1  # Final time
 nsp = 11  # Number of nodes to samples strain path
 N = 50  # Number of nodes for interpolation
-M = 100  # Number of strain paths
+M = 40  # Number of strain paths
 
 time, strain = dg.generate_strain(T, nsp, N, M, 11)
 stress, internal_variable = map(
@@ -51,13 +51,13 @@ torch.manual_seed(12)
 # Initializing neural network model
 
 wmodel = WModel(len(time), 1e-10, 0.6, method="newton")
-dmodel = DModel(M, len(time), nodes=6, factor=2.0, dfactor=10)
+dmodel = DModel(M, len(time), nodes=4, factor=2.0, dfactor=10)
 pf.initial_energy_potential_contour(wmodel, E, XI, interactive, exp)
 pf.plot_kinetic_potential(dmodel, exp=exp, interactive=interactive, initial=True)
 
 
 optimizer = torch.optim.Adam(
-    list(wmodel.parameters()) + list(dmodel.parameters()), lr=0.02
+    list(wmodel.parameters()) + list(dmodel.parameters()), lr=0.1
 )
 optimizer_scheduler = torch.optim.lr_scheduler.ReduceLROnPlateau(
     optimizer, factor=0.9, patience=5
@@ -65,8 +65,7 @@ optimizer_scheduler = torch.optim.lr_scheduler.ReduceLROnPlateau(
 stress_loss = torch.nn.MSELoss()
 loss = []
 
-
-n_epochs = 20
+n_epochs = 1000
 for epoch in range(n_epochs):
     shat = wmodel(strain, dmodel, False)
     wmodel.solve_adjoint_problem(shat, stress, dmodel)
@@ -102,24 +101,50 @@ pf.energy_potential_and_error_contour(
 )
 pf.plot_kinetic_potential(dmodel, exp=exp, interactive=interactive)
 pf.error_plots(list(map(lambda l: l.data, loss)), wmodel.error_w, interactive, exp)
+internal_variable_predicted = torch.cat(dmodel.xi, axis=-1)
+strain = torch.cat(strain, axis=-1)
+w = wmodel.rnn_cell_potential(
+    strain.reshape(-1, 1), internal_variable_predicted.reshape(-1, 1)
+)
+dfw = (
+    (
+        -torch.autograd.grad(
+            w, internal_variable_predicted, grad_outputs=torch.ones_like(w)
+        )[0]
+    )
+    .detach()
+    .numpy()
+    .reshape(M, N)
+)
+xidot = torch.diff(internal_variable_predicted, axis=-1) / dmodel.dt
+d = dmodel(xidot)
+dfd = (
+    torch.autograd.grad(d, xidot, grad_outputs=torch.ones_like(d))[0]
+    .detach()
+    .numpy()
+    .reshape(M, N - 1)
+)
+
+df_true = (strain - 2 * internal_variable).detach().numpy()
+
 pf.driving_force_comparison(
     time,
-    torch.cat(strain, axis=1),
-    internal_variable,
-    wmodel,
+    df_true,
+    dfw,
+    dfd,
     M,
-    N,
     interactive,
     exp,
     step,
+    False,
 )
+
 pf.driving_force_comparison(
     time,
-    torch.cat(strain, axis=1),
-    internal_variable,
-    wmodel,
+    df_true,
+    dfw,
+    dfd,
     M,
-    N,
     interactive,
     exp,
     step,
