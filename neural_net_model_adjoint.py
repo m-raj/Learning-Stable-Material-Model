@@ -325,7 +325,7 @@ class DModel(torch.nn.Module):
         # self.b3 = torch.nn.Parameter(factor * torch.randn(1))
 
         self.alpha1 = torch.nn.Parameter(torch.tensor(2.0, requires_grad=True))
-        self.alpha2 = torch.nn.Parameter(torch.tensor(0.5, requires_grad=True))
+        # self.alpha2 = torch.nn.Parameter(torch.tensor(0.5, requires_grad=True))
         # self.alpha3 = torch.nn.Parameter(torch.tensor([[1.5]], requires_grad=True))
         # self.alpha4 = torch.nn.Parameter(torch.tensor(1.5, requires_grad=True))
 
@@ -345,7 +345,7 @@ class DModel(torch.nn.Module):
         # return torch.square(torch.log(1.0 + torch.exp(z3))) / self.dfactor
         # print(xidot, self.alpha1)
         return (
-            self.alpha1 * torch.square(xidot) / 2.0 + self.alpha2 * xidot
+            self.alpha1 * torch.square(xidot) / 2.0  # + self.alpha2 * xidot
         )  # + self.alpha3
 
     def initialize_partial_gradients(self, M, N):
