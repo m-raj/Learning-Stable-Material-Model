@@ -48,7 +48,7 @@ def true_energy_potential(E, XI, strain, internal_variable, interactive, exp):
 
 
 def comparison_plot(time, stress, shat, M, epoch, n_epochs, interactive, exp, samples):
-    plt.figure(figsize=(9, 4))
+    plt.figure(figsize=(7.5, 2.5))
     plt.title("Epoch : {0}/{1}".format(epoch, n_epochs))
     step = M // samples
     for i in range(0, M, step):
@@ -156,7 +156,7 @@ def driving_force_comparison(
     c = ["b", "c", "r", "g", "m", "y"]
     step = M // samples
     for i in range(0, M, step):
-        plt.figure(figsize=(7.5, 3))
+        plt.figure(figsize=(7.5, 2.5))
         plt.plot(time, df_true[i], "o-", markersize=6, c="r")
         if postprocess:
             plt.plot(time, dfw[i] / slope, "o--", markersize=8, c="g")
