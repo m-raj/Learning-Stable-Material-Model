@@ -3,9 +3,10 @@ import numpy as np
 import torch
 
 
-def sample_data(time, strain, stress, internal_variable, M, interactive, exp):
+def sample_data(time, strain, stress, internal_variable, M, interactive, exp, steps):
     fig, ax = plt.subplots(ncols=1, nrows=4, sharex=True)
-    for i in range(0, M, 5):
+    steps = M // steps
+    for i in range(0, M, steps):
         ax[0].plot(time, strain[i])
         ax[0].set_ylabel(r"$\varepsilon$")
 
@@ -27,7 +28,7 @@ def sample_data(time, strain, stress, internal_variable, M, interactive, exp):
 def true_energy_potential(E, XI, strain, internal_variable, interactive, exp):
     Wtrue = 0.5 * (E - XI) ** 2 + 0.5 * XI**2
     plt.figure(figsize=(6, 5))
-    plt.contourf(E, XI, Wtrue, cmap="RdGy", levels=25)
+    plt.contourf(E, XI, Wtrue, cmap="jet", levels=25)
     plt.xlabel(r"$\varepsilon$")
     plt.ylabel(r"$\xi$")
     plt.title(r"$\mathcal{W}(\varepsilon, \xi)$")
@@ -58,7 +59,7 @@ def comparison_plot(time, stress, shat, M, epoch, n_epochs, interactive, exp, sa
             markersize=2,
             color="k",
         )
-        plt.plot(time, shat[i], "o-", markersize=2, color="r")
+        plt.plot(time, shat[i], "o--", markersize=2, color="r")
     plt.legend(["Truth", "Prediction"], ncols=2)
     plt.xlabel("time")
     plt.ylabel("stress")
@@ -76,7 +77,7 @@ def initial_energy_potential_contour(wmodel, E, XI, interactive, exp, inclinatio
     k = XI.max().data
     plt.figure(figsize=(5, 4))
     plt.plot([-k, k], [-inclination * k, inclination * k], "w--", linewidth=2)
-    plt.contourf(E.data, XI.data, W.reshape(50, 50).data, cmap="RdGy", levels=35)
+    plt.contourf(E.data, XI.data, W.reshape(50, 50).data, cmap="jet", levels=35)
     plt.xlabel(r"$\varepsilon$")
     plt.ylabel(r"$\xi$")
     plt.colorbar()
@@ -98,7 +99,7 @@ def energy_potential_and_error_contour(
 
     plt.figure(figsize=(5, 4))
     plt.title(r"$\mathcal{W}^{NNC}(\varepsilon, \xi)$")
-    plt.contourf(E.data, XI.data, W.reshape(50, 50).data, cmap="RdGy", levels=25)
+    plt.contourf(E.data, XI.data, W.reshape(50, 50).data, cmap="jet", levels=25)
     plt.xlabel(r"$\varepsilon$")
     plt.ylabel(r"$\xi$")
     plt.colorbar()
@@ -118,9 +119,7 @@ def energy_potential_and_error_contour(
         plt.show()
 
     plt.figure(figsize=(6, 5))
-    plt.contourf(
-        E.data, XI.data, W.data.reshape(50, 50) - Wtrue, cmap="RdGy", levels=50
-    )
+    plt.contourf(E.data, XI.data, W.data.reshape(50, 50) - Wtrue, cmap="jet", levels=50)
     plt.colorbar()
     plt.title(r"$\mathcal{W}-\mathcal{W}^{NNC}$")
 
@@ -152,46 +151,20 @@ def error_plots(loss, error_w, interactive, exp):
 
 
 def driving_force_comparison(
-    time,
-    df_true,
-    dfw,
-    dfd,
-    M,
-    interactive,
-    exp,
-    samples,
-    postprocess=False,
-    xidot2=None,
-    xidot3=None,
+    time, df_true, dfw, dfd, M, interactive, exp, samples, postprocess, slope
 ):
-    c = ["b", "g", "r", "c", "m", "y"]
+    c = ["b", "c", "r", "g", "m", "y"]
     step = M // samples
     for i in range(0, M, step):
-        plt.figure(figsize=(10, 4))
-        plt.plot(time, df_true[i], "o-", markersize=3, c="r")
+        plt.figure(figsize=(7.5, 3))
+        plt.plot(time, df_true[i], "o-", markersize=6, c="r")
         if postprocess:
-            plt.plot(
-                time,
-                (dfw[i] - dfw[i, 0])
-                / (dfw[i, 1] - dfw[i, 0])
-                * (df_true[i, 1] - df_true[i, 0]),
-                "o--",
-                markersize=3,
-                c="g",
-            )
-            plt.plot(
-                time[1:],
-                (dfd[i] - dfd[i, 0])
-                / (dfd[i, 1] - dfd[i, 0])
-                * (df_true[i, 1] - df_true[i, 0]),
-                "o--",
-                markersize=3,
-                c="b",
-            )
+            plt.plot(time, dfw[i] / slope, "o--", markersize=8, c="g")
+            plt.plot(time, dfd[i] / slope, "o--", markersize=3, c="b")
         else:
-            plt.plot(time, dfw[i], "o--", markersize=3, c="g")
-            plt.plot(time[1:], dfd[i], "o--", markersize=3, c="b")
-        plt.plot([0, 1], [0, 0], "k-", linewidth=1)
+            plt.plot(time, dfw[i], "o--", markersize=8, c="g")
+            plt.plot(time, dfd[i], "o--", markersize=3, c="b")
+        plt.plot(time, np.zeros_like(time), "k-", linewidth=1)
         plt.legend(
             [
                 r"Truth($\varepsilon - 2\xi$)",
