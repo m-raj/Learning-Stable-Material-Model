@@ -335,7 +335,7 @@ class DModel(torch.nn.Module):
             self.b3 = torch.nn.Parameter(factor * torch.randn(1))
         else:
             self.alpha1 = torch.nn.Parameter(torch.tensor(2.0, requires_grad=True))
-        # self.alpha2 = torch.nn.Parameter(torch.tensor(0.5, requires_grad=True))
+            self.alpha2 = torch.nn.Parameter(torch.tensor(0.5, requires_grad=True))
         # self.alpha3 = torch.nn.Parameter(torch.tensor([[1.5]], requires_grad=True))
         # self.alpha4 = `torch.nn.Parameter(torch.tensor(1.5, requires_grad=True))
         self.initialize_partial_gradients(M)
@@ -343,19 +343,18 @@ class DModel(torch.nn.Module):
     def forward(self, xidot):
         if self.dense:
             z1 = torch.matmul(xidot, self.dx1) + self.b1
-            z1 = torch.square(torch.log(1.0 + torch.exp(z1))) / self.dfactor
+            z1 = torch.log(1.0 + torch.exp(z1)) / self.dfactor
 
             D2 = torch.log(1 + torch.exp(self.dz2))
             z2 = torch.matmul(z1, D2) + torch.matmul(xidot, self.dx2) + self.b2
-            z2 = torch.square(torch.log(1.0 + torch.exp(z2))) / self.dfactor
+            z2 = torch.log(1.0 + torch.exp(z2)) / self.dfactor
 
             D3 = torch.log(1 + torch.exp(self.dz3))
             z3 = torch.matmul(z2, D3) + torch.matmul(xidot, self.dx3) + self.b3
-            return torch.square(torch.log(1.0 + torch.exp(z3))) / self.dfactor
-        # print(xidot, self.alpha1)
+            return z3
         else:
             return (
-                self.alpha1 * torch.square(xidot) / 2.0  # + self.alpha2 * xidot
+                self.alpha1 * torch.square(xidot) / 2.0 + self.alpha2 * xidot
             )  # + self.alpha3
 
     def initialize_partial_gradients(self, M):
@@ -426,7 +425,7 @@ class DModel(torch.nn.Module):
                 D_partial_xidottheta = torch.permute(
                     D_partial_xidottheta, (1, 2, 0, -1)
                 )
-
+            # print(D_partial_xidottheta.shape)
             grad = (
                 torch.mean(
                     torch.sum(
@@ -437,7 +436,9 @@ class DModel(torch.nn.Module):
                 )
                 * self.dt
             )
-            # print(grad.shape)
+            # print(
+            # grad.shape,
+            # )
             param.grad = grad
 
     def internal_variable(self):

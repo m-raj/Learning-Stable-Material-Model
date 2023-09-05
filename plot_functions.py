@@ -172,7 +172,7 @@ def driving_force_comparison(
                 r"$\partial \mathcal{D}^{NNC}/\partial \xi$",
             ]
         )
-        plt.ylabel(r"$\dot{\xi}$")
+        plt.ylabel(r"$Driving force$")
         plt.xlabel("time")
         plt.tight_layout()
         plt.savefig(
