@@ -3,6 +3,39 @@ import torch.nn.functional as F
 import tqdm
 
 
+class ConvexModule1(torch.nn.Module):
+    def __init__(self, xin, zin, out, beta):
+        super(ConvexModule1, self).__init__()
+        self.Wx = torch.nn.Parameter(torch.randn(xin, out))
+        self.Wz = torch.nn.Parameter(torch.randn(zin, out))
+        self.b = torch.nn.Parameter(torch.randn(out))
+        self.weight_activation = torch.nn.Softplus(beta=beta)
+        self.activation = torch.nn.Softplus(beta=beta)
+
+    def forward(self, x, z):
+        Wz = self.weight_activation(self.Wz)
+        z = self.activation(torch.matmul(x, self.Wx) + torch.matmul(z, Wz) + self.b)
+        return z
+
+
+class ConvexModule2(torch.nn.Module):
+    def __init__(self, xin, zin, out, beta):
+        super(ConvexModule2, self).__init__()
+        self.Wx = torch.nn.Parameter(torch.randn(xin, out))
+        self.Wz = torch.nn.Parameter(torch.randn(zin, out))
+        self.b = torch.nn.Parameter(torch.randn(out))
+        self.c = torch.nn.Parameter(torch.randn(out))
+        self.activation = torch.nn.Softplus(beta=beta)
+
+    def forward(self, x, z):
+        z1 = self.activation(
+            torch.matmul(x, self.Wx) + torch.matmul(z, self.Wz) + self.b
+        )
+        Wz_neg = torch.where(self.Wz >= 0, torch.zeros_like(self.Wz), -self.Wz)
+        z = z1 + torch.matmul(z, Wz_neg) + self.c
+        return z
+
+
 class WModel(torch.nn.Module):
     def __init__(self, dt, tol, lr_factor, method):
         super(WModel, self).__init__()
@@ -111,10 +144,11 @@ class WModel(torch.nn.Module):
                             temp_optimizer.zero_grad()
 
                     elif self.method == "newton":
-                        while error > self.tol:
+                        count = 0
+                        while error > self.tol and count < 20:
                             guess.requires_grad = True
                             objective = self.rnn_cell_potential(
-                                e[n + 1], guess
+                                e[n], guess
                             ) + dmodel.dt * dmodel((guess - dmodel.xi[n]) / dmodel.dt)
                             grad = torch.autograd.grad(
                                 objective,
@@ -129,6 +163,7 @@ class WModel(torch.nn.Module):
                             guess = (guess - grad / double_grad).detach()
                             error = torch.abs(grad).max()
                             self.grads.append(error)
+                            count += 1
 
                     elif self.method == "manual":
                         while error > self.tol:
@@ -279,7 +314,8 @@ class WModel(torch.nn.Module):
                 )[0]
 
                 if self.w_partial_epstheta[i][n] is None:
-                    self.w_partial_epstheta[i][n] = torch.zeros_like(param)
+                    shape = [en, param.shape[0], param.shape[1]]
+                    self.w_partial_epstheta[i][n] = torch.zeros_like(shape)
 
                 grad_outputs = grad_outputs = torch.permute(
                     F.one_hot(torch.arange(d.shape[0]).view(d.shape)), (-1, 0, 1)
@@ -316,23 +352,29 @@ class WModel(torch.nn.Module):
 
 
 class DModel(torch.nn.Module):
-    def __init__(self, dt, M, dense, nodes=2, factor=3.0, dfactor=4.0):
+    def __init__(self, dt, M, layers, dense=True):
         super(DModel, self).__init__()
         self.dt = dt
-        self.dfactor = dfactor
         self.dense = dense
 
         if dense:
-            self.dx1 = torch.nn.Parameter(factor * torch.randn(1, nodes))
-            self.b1 = torch.nn.Parameter(factor * torch.randn(nodes))
+            super(DModel, self).__init__()
+            # Weights for the first layer
+            self.W1 = torch.nn.Parameter(torch.randn(layers[0], layers[1]))
+            self.b1 = torch.nn.Parameter(torch.randn(layers[1]))
 
-            self.dx2 = torch.nn.Parameter(factor * torch.randn(1, nodes))
-            self.dz2 = torch.nn.Parameter(factor * torch.randn(nodes, nodes))
-            self.b2 = torch.nn.Parameter(factor * torch.randn(nodes))
+            # Weights for the last layer
+            self.W2 = torch.nn.Parameter(torch.randn(layers[-2], layers[-1]))
+            self.b2 = torch.nn.Parameter(torch.randn(layers[-1]))
+            self.W3 = torch.nn.Parameter(torch.randn(layers[0], layers[-1]))
 
-            self.dx3 = torch.nn.Parameter(factor * torch.randn(1, 1))
-            self.dz3 = torch.nn.Parameter(factor * torch.randn(nodes, 1))
-            self.b3 = torch.nn.Parameter(factor * torch.randn(1))
+            # Modules of the mid layers
+            self.convex_modules = []
+            for i in range(1, len(layers) - 2):
+                self.convex_modules.append(
+                    ConvexModule1(layers[0], layers[i], layers[i + 1], beta=1)
+                )
+
         else:
             self.alpha1 = torch.nn.Parameter(torch.tensor(2.0, requires_grad=True))
             self.alpha2 = torch.nn.Parameter(torch.tensor(0.5, requires_grad=True))
@@ -342,16 +384,15 @@ class DModel(torch.nn.Module):
 
     def forward(self, xidot):
         if self.dense:
-            z1 = torch.matmul(xidot, self.dx1) + self.b1
-            z1 = torch.log(1.0 + torch.exp(z1)) / self.dfactor
-
-            D2 = torch.log(1 + torch.exp(self.dz2))
-            z2 = torch.matmul(z1, D2) + torch.matmul(xidot, self.dx2) + self.b2
-            z2 = torch.log(1.0 + torch.exp(z2)) / self.dfactor
-
-            D3 = torch.log(1 + torch.exp(self.dz3))
-            z3 = torch.matmul(z2, D3) + torch.matmul(xidot, self.dx3) + self.b3
-            return z3
+            z = F.softplus(torch.matmul(xidot, self.W1) + self.b1)
+            for i in range(len(self.convex_modules)):
+                z = self.convex_modules[i](xidot, z)
+            z = (
+                torch.matmul(z, F.softplus(self.W2))
+                + torch.matmul(xidot, self.W3)
+                + self.b2
+            )
+            return z
         else:
             return (
                 self.alpha1 * torch.square(xidot) / 2.0 + self.alpha2 * xidot
@@ -403,7 +444,8 @@ class DModel(torch.nn.Module):
             )[0]
 
             if self.D_partial_xidottheta[i][n] is None:
-                self.D_partial_xidottheta[i][n] = torch.zeros_like(param)
+                shape = [xidot.shape[0]] + list(param.shape)
+                self.D_partial_xidottheta[i][n] = torch.zeros(shape)
 
         return d
 
