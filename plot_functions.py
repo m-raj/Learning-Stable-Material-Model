@@ -25,8 +25,8 @@ def sample_data(time, strain, stress, internal_variable, M, interactive, exp, st
         plt.show()
 
 
-def true_energy_potential(E, XI, strain, internal_variable, interactive, exp):
-    Wtrue = 0.5 * (E - XI) ** 2 + 0.5 * XI**2
+def true_energy_potential(E, XI, strain, func, internal_variable, interactive, exp):
+    Wtrue = func(E, XI)
     plt.figure(figsize=(6, 5))
     plt.contourf(E, XI, Wtrue, cmap="jet", levels=25)
     plt.xlabel(r"$\varepsilon$")
@@ -89,13 +89,13 @@ def initial_energy_potential_contour(wmodel, E, XI, interactive, exp, inclinatio
 
 
 def energy_potential_and_error_contour(
-    wmodel, E, XI, strain, internal_variable, interactive, exp, inc1, inc2
+    wmodel, E, XI, func, strain, internal_variable, interactive, exp, inc1
 ):
     with torch.no_grad():
         W = wmodel.rnn_cell_potential(E.reshape(-1, 1), XI.reshape(-1, 1))
         const = wmodel.rnn_cell_potential(torch.tensor([[0.0]]), torch.tensor([[0.0]]))
         W = W - const
-    Wtrue = 0.5 * (E - XI) ** 2 + 0.5 * XI**2
+    Wtrue = func(E, XI)
 
     plt.figure(figsize=(5, 4))
     plt.title(r"$\mathcal{W}^{NNC}(\varepsilon, \xi)$")
@@ -159,11 +159,11 @@ def driving_force_comparison(
         plt.figure(figsize=(7.5, 2.5))
         plt.plot(time, df_true[i], "o-", markersize=6, c="r")
         if postprocess:
-            plt.plot(time, dfw[i] / slope, "o--", markersize=8, c="g")
-            plt.plot(time, dfd[i] / slope, "o--", markersize=3, c="b")
+            plt.plot(time, dfw[i] / slope, "o--", markersize=1, c="g")
+            plt.plot(time, dfd[i] / slope, "o--", markersize=1, c="b")
         else:
-            plt.plot(time, dfw[i], "o--", markersize=8, c="g")
-            plt.plot(time, dfd[i], "o--", markersize=3, c="b")
+            plt.plot(time, dfw[i], "o--", markersize=1, c="g")
+            plt.plot(time, dfd[i], "o--", markersize=1, c="b")
         plt.plot(time, np.zeros_like(time), "k-", linewidth=1)
         plt.legend(
             [
@@ -172,7 +172,7 @@ def driving_force_comparison(
                 r"$\partial \mathcal{D}^{NNC}/\partial \xi$",
             ]
         )
-        plt.ylabel(r"$Driving force$")
+        plt.ylabel(r"Driving force")
         plt.xlabel("time")
         plt.tight_layout()
         plt.savefig(
@@ -183,13 +183,13 @@ def driving_force_comparison(
 
 
 def plot_kinetic_potential(
-    dmodel, lims=(-2, 2), interactive=False, exp=None, initial=False
+    dmodel, func, lims=(-2, 2), interactive=False, exp=None, initial=False
 ):
     xidot = torch.linspace(lims[0], lims[1], 100)
     d = dmodel(xidot.reshape(-1, 1))
     plt.figure(figsize=(4, 4))
     plt.plot(xidot.data.flatten(), d.data.flatten(), label="ML Model")
-    plt.plot(xidot.data.flatten(), xidot.data.flatten() ** 2 / 2.0, label="Truth")
+    plt.plot(xidot.data.flatten(), func(xidot.data.flatten()), label="Truth")
     plt.xlabel(r"$\dot{\xi}$")
     plt.ylabel(r"$D$")
     plt.legend()

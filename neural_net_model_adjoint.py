@@ -485,3 +485,8 @@ class DModel(torch.nn.Module):
 
     def internal_variable(self):
         return torch.cat(list(self.xi.values()), axis=-1)
+
+    def grad_at_zero(self):
+        x = torch.tensor([[0.0]], requires_grad=True)
+        grad = torch.autograd.grad(self(x), x, create_graph=True)[0]
+        return grad
