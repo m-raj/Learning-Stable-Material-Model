@@ -317,7 +317,7 @@ class WModel(torch.nn.Module):
                     shape = [en, param.shape[0], param.shape[1]]
                     self.w_partial_epstheta[i][n] = torch.zeros_like(shape)
 
-                grad_outputs = grad_outputs = torch.permute(
+                grad_outputs = torch.permute(
                     F.one_hot(torch.arange(d.shape[0]).view(d.shape)), (-1, 0, 1)
                 )
 

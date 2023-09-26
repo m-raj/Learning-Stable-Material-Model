@@ -22,6 +22,7 @@ def generate_strain(T, nsp, N, n_samples, seed):
 
 
 def solve_for_stress(time, strain):
+    # Quadratic case, p=1
     stress = np.zeros_like(strain)
     internal_variable = np.zeros_like(strain)
     for i in range(stress.shape[1] - 1):
@@ -34,6 +35,7 @@ def solve_for_stress(time, strain):
 
 
 def solve_for_stress_non_quadratic(time, strain):
+    # p = 2
     stress = np.zeros_like(strain)
     internal_variable = np.zeros_like(strain)
     for i in range(stress.shape[1] - 1):
@@ -63,4 +65,45 @@ def solve_for_stress_non_quadratic(time, strain):
             + conditon_4 * sol_b2
         )
         stress[:, i + 1] = strain[:, i + 1] - internal_variable[:, i + 1]
+    return stress, internal_variable
+
+
+def f(xi, xin, eps, dt, p):
+    condition = xi >= xin
+    diff = np.where(condition, xi - xin, -xi + xin)
+    a = (diff / dt) ** (1 / p)
+    b = eps - 2 * xi
+    return np.where(condition, a - b, -a - b)
+
+
+def f_prime(xi, xin, dt, p):
+    condition = xi >= xin
+    diff = np.where(condition, xi - xin, -xi + xin)
+    return (1 / p) * (diff / dt) ** (1 / p - 1) / dt + 2
+
+
+def solve_for_stress_non_quadratic_newton(time, strain, p, tol=1e-6):
+    # Solve for stress using Newton's method optimization
+    # 1 < p < 2
+    internal_variable = np.zeros_like(strain)
+    for i in range(strain.shape[1] - 1):
+        guess = internal_variable[:, i] + 1e-4
+        error = 1.0
+        dt = time[i + 1] - time[i]
+        prev = 0
+        count = 1
+        while error > tol:
+            grad = f_prime(guess, internal_variable[:, i], dt, p)
+            value = f(guess, internal_variable[:, i], strain[:, i + 1], dt, p)
+            prev = guess
+            guess = guess - value / grad
+            error = np.abs(value).max()
+            count += 1
+            if count > 0:
+                guess = (guess + prev) / 2
+                count = 0
+            # print(error, grad)
+        internal_variable[:, i + 1] = guess
+
+    stress = strain - internal_variable
     return stress, internal_variable
