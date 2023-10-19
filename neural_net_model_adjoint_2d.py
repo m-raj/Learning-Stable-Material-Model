@@ -65,9 +65,14 @@ class WModel(torch.nn.Module):
         torch.nn.init.xavier_normal_(W2)
         self.W2 = torch.nn.Parameter(W2)
         self.b2 = torch.nn.Parameter(torch.randn(layers[-1]))
+
         W3 = torch.empty(layers[0], layers[-1])
         torch.nn.init.xavier_normal_(W3)
         self.W3 = torch.nn.Parameter(W3)
+
+        W4 = torch.empty(layers[0], layers[-1])
+        torch.nn.init.xavier_normal_(W4)
+        self.W4 = torch.nn.Parameter(W4)
 
         # Modules of the mid layers
         self.convex_modules = []
@@ -87,7 +92,12 @@ class WModel(torch.nn.Module):
         z = F.softplus(torch.matmul(x, self.W1) + self.b1)
         for i in range(len(self.convex_modules)):
             z = self.convex_modules[i](x, z)
-        w = torch.matmul(z, F.softplus(self.W2)) + torch.matmul(x, self.W3) + self.b2
+        w = (
+            torch.matmul(z, F.softplus(self.W2))
+            + torch.matmul(en, self.W3)
+            + torch.matmul(xin, self.W4)
+            + self.b2
+        )
         return w.squeeze()
 
     def forward(self, e, dmodel):

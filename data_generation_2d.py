@@ -8,10 +8,8 @@ def generate_strain(T, nsp, N, n_samples, seed):
 
     # Interpolation grid
     time = np.linspace(0, T, N)  # interpolation grid
-    sample_e = np.random.uniform(-1, 1, (n_samples, 3, nsp - 2))
-    sample_e = np.concatenate(
-        (np.zeros((n_samples, 3, 1)), sample_e, np.zeros((n_samples, 3, 1))), axis=-1
-    )
+    sample_e = np.random.normal(0.0, 0.5, (n_samples, 3, nsp - 1))
+    sample_e = np.concatenate((np.zeros((n_samples, 3, 1)), sample_e), axis=-1)
 
     # Interpolation of strain on interpolation grid
     strain = np.stack(
@@ -22,6 +20,22 @@ def generate_strain(T, nsp, N, n_samples, seed):
         axis=0,
     )
 
+    return time, strain
+
+
+def generate_strain_OU_process(T, N, M, seed, sigma=1, gamma=1):
+    np.random.seed(seed)
+    # Strain path sampling grid
+    dt = T / (N - 1)
+    strain = np.zeros((M, 3, N))
+    time = np.linspace(0, T, N)
+    sigma1 = sigma * np.sqrt((1.0 - 2 * gamma * dt) / (2 * gamma))
+    sigma2 = sigma * np.sqrt(dt)
+    strain[..., 0] = sigma1 * np.random.randn(M, 3)
+    for n in range(N - 1):
+        strain[..., n + 1] = (1 - gamma * dt) * strain[
+            ..., n
+        ] + sigma2 * np.random.randn(M, 3)
     return time, strain
 
 
