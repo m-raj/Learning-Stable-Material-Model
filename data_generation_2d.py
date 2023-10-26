@@ -31,7 +31,7 @@ def generate_strain_OU_process(T, N, M, seed, sigma=1, gamma=1):
     time = np.linspace(0, T, N)
     sigma1 = sigma * np.sqrt((1.0 - 2 * gamma * dt) / (2 * gamma))
     sigma2 = sigma * np.sqrt(dt)
-    strain[..., 0] = sigma1 * np.random.randn(M, 3)
+    strain[..., 0] = sigma1 * np.zeros((M, 3))
     for n in range(N - 1):
         strain[..., n + 1] = (1 - gamma * dt) * strain[
             ..., n
@@ -53,6 +53,31 @@ def generate_stress_2d(time, strain, E=1.0, nu=0.3):
         internal_variable[..., i + 1] = (
             internal_variable[..., i] + dt * strain[..., i + 1] @ C.T
         ) @ D.T
+        stress[..., i + 1] = (strain[..., i + 1] - internal_variable[..., i + 1]) @ C.T
+
+    return stress, internal_variable
+
+
+def generate_stress_2d_nr(time, strain, E=1.0, nu=0.3):
+    C = (
+        E
+        / ((1 + nu) * (1 - 2 * nu))
+        * np.array([[1 - nu, nu, 0], [nu, 1 - nu, 0], [0, 0, 1 - 2 * nu]])
+    )
+    dt = time[1] - time[0]
+    D = np.linalg.inv(np.eye(3) + dt * C)
+    stress = np.zeros_like(strain)
+    internal_variable = np.zeros_like(strain)
+    for i in range(stress.shape[-1] - 1):
+        guess = internal_variable[..., i]
+        error = 1.0
+        while error > 1e-10:
+            grad = (guess - internal_variable[..., i]) - dt * (
+                strain[..., i + 1] - guess
+            ) @ C.T
+            guess = guess - grad @ D.T
+            error = np.linalg.norm(grad)
+        internal_variable[..., i + 1] = guess
         stress[..., i + 1] = (strain[..., i + 1] - internal_variable[..., i + 1]) @ C.T
 
     return stress, internal_variable

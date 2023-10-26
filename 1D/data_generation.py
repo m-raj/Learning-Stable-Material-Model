@@ -21,6 +21,22 @@ def generate_strain(T, nsp, N, n_samples, seed):
     return time, strain
 
 
+def generate_strain_OU_process(T, N, M, seed, sigma=1, gamma=1):
+    np.random.seed(seed)
+    # Strain path sampling grid
+    dt = T / (N - 1)
+    strain = np.zeros((M, N))
+    time = np.linspace(0, T, N)
+    sigma1 = sigma * np.sqrt((1.0 - 2 * gamma * dt) / (2 * gamma))
+    sigma2 = sigma * np.sqrt(dt)
+    strain[..., 0] = sigma1 * np.zeros((M))
+    for n in range(N - 1):
+        strain[..., n + 1] = (1 - gamma * dt) * strain[
+            ..., n
+        ] + sigma2 * np.random.randn(M)
+    return time, strain
+
+
 def solve_for_stress(time, strain):
     # Quadratic case, p=1
     stress = np.zeros_like(strain)
