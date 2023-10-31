@@ -123,3 +123,30 @@ def solve_for_stress_non_quadratic_newton(time, strain, p, tol=1e-6):
 
     stress = strain - internal_variable
     return stress, internal_variable
+
+
+def solve_for_stress_legendre(time, strain, p):
+    q = p / (p - 1)
+    print(q - 1)
+    stress = np.zeros_like(strain)
+    internal_variable = np.zeros_like(strain)
+    for i in range(len(time) - 1):
+        internal_variable[..., i + 1] = internal_variable[..., i] + np.abs(
+            (strain[..., i + 1] - 2 * internal_variable[..., i])
+        ) ** (q - 1) * (time[i + 1] - time[i])
+        stress[..., i + 1] = strain[..., i + 1] - internal_variable[..., i + 1]
+    return stress, internal_variable
+
+
+def solve_for_stress_infinity(time, strain):
+    stress = np.zeros_like(strain)
+    internal_variable = np.zeros_like(strain) * 0.5
+    for i in range(len(time) - 1):
+        candidate1 = (strain[..., i + 1] + 1) / 2
+        candidate2 = (strain[..., i + 1] - 1) / 2
+        update = np.where(
+            candidate1 >= internal_variable[..., i], candidate1, candidate2
+        )
+        internal_variable[..., i + 1] = update
+        stress[..., i + 1] = strain[..., i + 1] - internal_variable[..., i + 1]
+    return stress, internal_variable
