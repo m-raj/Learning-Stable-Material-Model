@@ -3,7 +3,7 @@ import numpy as np
 import torch
 
 
-def sample_data(time, strain, stress, internal_variable, M, interactive, exp, steps):
+def sample_data(time, strain, stress, internal_variable, M, interactive, exp, steps, p):
     fig, ax = plt.subplots(ncols=1, nrows=4, sharex=True)
     steps = M // steps
     for i in range(0, M, steps):
@@ -15,7 +15,8 @@ def sample_data(time, strain, stress, internal_variable, M, interactive, exp, st
 
         ax[2].plot(time, internal_variable[i])
         ax[2].set_ylabel(r"$\xi$")
-        ax[3].plot(time[1:], np.diff(internal_variable[i]) / (time[1] - time[0]))
+        derivative = np.diff(internal_variable[i]) / (time[1] - time[0])
+        ax[3].plot(time[1:], np.abs(derivative) ** p * np.sign(derivative))
         ax[3].plot(time, strain[i] - 2 * internal_variable[i], "--")
     ax[3].legend([r"$\dot{\xi}$", r"$\varepsilon - 2\xi$"], ncols=2)
     plt.xlabel("time")

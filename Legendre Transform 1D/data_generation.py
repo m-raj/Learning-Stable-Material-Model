@@ -98,31 +98,31 @@ def f_prime(xi, xin, dt, p):
     return (1 / p) * (diff / dt) ** (1 / p - 1) / dt + 2
 
 
-def solve_for_stress_non_quadratic_newton(time, strain, p, tol=1e-6):
-    # Solve for stress using Newton's method optimization
-    # 1 < p < 2
-    internal_variable = np.zeros_like(strain)
-    for i in range(strain.shape[1] - 1):
-        guess = internal_variable[:, i] + 1e-4
-        error = 1.0
-        dt = time[i + 1] - time[i]
-        prev = 0
-        count = 1
-        while error > tol:
-            grad = f_prime(guess, internal_variable[:, i], dt, p)
-            value = f(guess, internal_variable[:, i], strain[:, i + 1], dt, p)
-            prev = guess
-            guess = guess - value / grad
-            error = np.abs(value).max()
-            count += 1
-            if count > 0:
-                guess = (guess + prev) / 2
-                count = 0
-            # print(error, grad)
-        internal_variable[:, i + 1] = guess
+# def solve_for_stress_non_quadratic_newton(time, strain, p, tol=1e-6):
+#     # Solve for stress using Newton's method optimization
+#     # 1 < p < 2
+#     internal_variable = np.zeros_like(strain)
+#     for i in range(strain.shape[1] - 1):
+#         guess = internal_variable[:, i] + 1e-4
+#         error = 1.0
+#         dt = time[i + 1] - time[i]
+#         prev = 0
+#         count = 1
+#         while error > tol:
+#             grad = f_prime(guess, internal_variable[:, i], dt, p)
+#             value = f(guess, internal_variable[:, i], strain[:, i + 1], dt, p)
+#             prev = guess
+#             guess = guess - value / grad
+#             error = np.abs(value).max()
+#             count += 1
+#             if count > 0:
+#                 guess = (guess + prev) / 2
+#                 count = 0
+#             # print(error, grad)
+#         internal_variable[:, i + 1] = guess
 
-    stress = strain - internal_variable
-    return stress, internal_variable
+#     stress = strain - internal_variable
+#     return stress, internal_variable
 
 
 def solve_for_stress_legendre(time, strain, p):
@@ -131,22 +131,23 @@ def solve_for_stress_legendre(time, strain, p):
     stress = np.zeros_like(strain)
     internal_variable = np.zeros_like(strain)
     for i in range(len(time) - 1):
+        derivative = strain[..., i + 1] - 2 * internal_variable[..., i]
         internal_variable[..., i + 1] = internal_variable[..., i] + np.abs(
-            (strain[..., i + 1] - 2 * internal_variable[..., i])
-        ) ** (q - 1) * (time[i + 1] - time[i])
+            derivative
+        ) ** (q - 1) * (time[i + 1] - time[i]) * np.sign(derivative)
         stress[..., i + 1] = strain[..., i + 1] - internal_variable[..., i + 1]
     return stress, internal_variable
 
 
-def solve_for_stress_infinity(time, strain):
-    stress = np.zeros_like(strain)
-    internal_variable = np.zeros_like(strain) * 0.5
-    for i in range(len(time) - 1):
-        candidate1 = (strain[..., i + 1] + 1) / 2
-        candidate2 = (strain[..., i + 1] - 1) / 2
-        update = np.where(
-            candidate1 >= internal_variable[..., i], candidate1, candidate2
-        )
-        internal_variable[..., i + 1] = update
-        stress[..., i + 1] = strain[..., i + 1] - internal_variable[..., i + 1]
-    return stress, internal_variable
+# def solve_for_stress_infinity(time, strain):
+#     stress = np.zeros_like(strain)
+#     internal_variable = np.zeros_like(strain) * 0.5
+#     for i in range(len(time) - 1):
+#         candidate1 = (strain[..., i + 1] + 1) / 2
+#         candidate2 = (strain[..., i + 1] - 1) / 2
+#         update = np.where(
+#             candidate1 >= internal_variable[..., i], candidate1, candidate2
+#         )
+#         internal_variable[..., i + 1] = update
+#         stress[..., i + 1] = strain[..., i + 1] - internal_variable[..., i + 1]
+#     return stress, internal_variable
