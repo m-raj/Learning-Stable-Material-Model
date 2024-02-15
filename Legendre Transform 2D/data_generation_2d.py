@@ -58,6 +58,24 @@ def generate_stress_2d(time, strain, E=1.0, nu=0.3):
     return stress, internal_variable
 
 
+def generate_stress_2d_general(time, strain, m, E=1.0, nu=0.3):
+    C = (
+        E
+        / ((1 + nu) * (1 - 2 * nu))
+        * np.array([[1 - nu, nu, 0], [nu, 1 - nu, 0], [0, 0, 1 - 2 * nu]])
+    )
+    dt = time[1] - time[0]
+    stress = np.zeros_like(strain)
+    internal_variable = np.zeros_like(strain)
+    for i in range(stress.shape[-1] - 1):
+        vector = (strain[..., i + 1] - internal_variable[..., i]) @ C.T
+        norm = np.linalg.norm(vector, axis=1, keepdims=True)
+        increment = vector * norm ** (m - 1)
+        internal_variable[..., i + 1] = internal_variable[..., i] + dt * increment
+        stress[..., i + 1] = (strain[..., i + 1] - internal_variable[..., i + 1]) @ C.T
+    return stress, internal_variable
+
+
 def generate_stress_2d_nr(time, strain, E=1.0, nu=0.3):
     C = (
         E
@@ -78,6 +96,21 @@ def generate_stress_2d_nr(time, strain, E=1.0, nu=0.3):
             guess = guess - grad @ D.T
             error = np.linalg.norm(grad)
         internal_variable[..., i + 1] = guess
+        stress[..., i + 1] = (strain[..., i + 1] - internal_variable[..., i + 1]) @ C.T
+
+    return stress, internal_variable
+
+
+def generate_stress_2d_nr(time, strain, E=1.0, nu=0.3):
+    C = (
+        E
+        / ((1 + nu) * (1 - 2 * nu))
+        * np.array([[1 - nu, nu, 0], [nu, 1 - nu, 0], [0, 0, 1 - 2 * nu]])
+    )
+    dt = time[1] - time[0]
+    stress = np.zeros_like(strain)
+    internal_variable = np.zeros_like(strain)
+    for i in range(stress.shape[-1] - 1):
         stress[..., i + 1] = (strain[..., i + 1] - internal_variable[..., i + 1]) @ C.T
 
     return stress, internal_variable
